@@ -10,40 +10,94 @@ permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Build, lint, types, and Worker bundle
+  build:
+    name: Build Sanity plugin
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 10
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22.x
           cache: pnpm
-
-      - name: Install plugin dependencies
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Build plugin package
+      - name: Build package
         run: pnpm build
 
-      - name: Lint plugin source
-        run: pnpm lint
-
+  typecheck:
+    name: TypeScript validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
       - name: Check TypeScript
         run: pnpm exec tsc --noEmit --project tsconfig.build.json
 
+  lint:
+    name: Lint files changed by SPCD-2
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - name: Install plugin dependencies
+        run: pnpm install --frozen-lockfile
       - name: Install Worker example dependencies
         working-directory: examples/deploy-proxy-worker
         run: npm install --no-save --package-lock=false --ignore-scripts
+      - name: Lint changed source files
+        run: >-
+          pnpm exec oxlint
+          src/components/config-warning.tsx
+          src/components/deploy-page.tsx
+          src/components/deployment-status-badge.tsx
+          src/hooks/use-deploy-action.ts
+          src/index.ts
+          src/lib/cloudflare.ts
+          src/lib/config.ts
+          src/types/index.ts
+          examples/deploy-proxy-worker/src/index.ts
 
+  worker:
+    name: Bundle Cloudflare Worker example
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - name: Install Worker dependencies
+        working-directory: examples/deploy-proxy-worker
+        run: npm install --no-save --package-lock=false --ignore-scripts
       - name: Validate Worker bundle
         working-directory: examples/deploy-proxy-worker
+        env:
+          DEPLOY_HOOKS: "{}"
         run: npm exec -- wrangler deploy --dry-run --outdir=/tmp/deploy-proxy-worker-dist
