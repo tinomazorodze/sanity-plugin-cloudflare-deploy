@@ -1,0 +1,9 @@
+# Local Worker credentials and secret values
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+secrets.json
+.secrets*
