@@ -29,16 +29,16 @@ Configure the plugin with the proxy endpoint and target names:
 ```ts
 cloudflareDeployTool({
   deployProxy: {
-    endpoint: "https://deploy-proxy.example.com/deploy",
+    endpoint: "https://deploy-proxy.example.com/deploy?workspace=ibzim",
   },
   targets: [
     {
-      name: "production",
+      name: "Production",
       label: "Production",
       environment: "production",
     },
     {
-      name: "staging",
+      name: "Staging",
       label: "Staging",
       environment: "staging",
     },
@@ -46,8 +46,8 @@ cloudflareDeployTool({
 });
 ```
 
-The target `name` must match a key in the Worker secret named
-`DEPLOY_HOOKS`. Visit the Worker `/health` URL and complete Cloudflare Access
+The target `name` must exactly match the case-sensitive key in the Worker secret named
+`DEPLOY_HOOKS`. Use a distinct `workspace` query value in each Studio workspace endpoint. Visit the Worker `/health` URL and complete Cloudflare Access
 sign-in before triggering a deployment from Studio.
 
 The previous direct `deployHook` configuration remains available for
