@@ -33,7 +33,7 @@ export async function triggerDeployHook(deployHook: string): Promise<void> {
         Accept: "application/json",
       },
     });
-  } catch (err: any) {
+  } catch {
     throw new DeploymentTriggerError(
       "The direct Cloudflare Deploy Hook response could not be read by the Studio browser. Cloudflare Pages Deploy Hooks do not provide the CORS headers required for this cross-origin request. Configure the secure deployProxy Worker instead. The request outcome is unknown; check Cloudflare before retrying.",
       "unknown",
@@ -90,7 +90,7 @@ export async function triggerDeployTarget(
         },
         body: target.name,
       });
-    } catch (error) {
+    } catch {
       throw new DeploymentTriggerError(
         "Could not read a response from the secure deployment proxy. Open its /health URL in a new tab, complete Cloudflare Access sign-in, and retry only after checking Cloudflare; the trigger outcome is unknown.",
         "unknown",
@@ -118,7 +118,8 @@ export async function triggerDeployTarget(
         `The deployment proxy returned HTTP ${response.status} without confirming acceptance.`;
       throw new DeploymentTriggerError(
         detail,
-        result?.outcome === "unknown" || response.status >= 500
+        result?.outcome === "unknown" ||
+          (!result?.outcome && response.status >= 500)
           ? "unknown"
           : "failure",
       );
