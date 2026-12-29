@@ -58,6 +58,11 @@ export function DeploymentStatusBadge({
       label = "Canceled";
       IconComponent = WarningOutlineIcon;
       break;
+    case "unknown":
+      tone = "caution";
+      label = "Unconfirmed";
+      IconComponent = HelpCircleIcon;
+      break;
     default:
       tone = "default";
       label = "Unknown";
