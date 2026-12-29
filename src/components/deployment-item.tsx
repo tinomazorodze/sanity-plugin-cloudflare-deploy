@@ -14,7 +14,6 @@ import { DeploymentStatusBadge } from "./deployment-status-badge";
 import { LaunchIcon } from "@sanity/icons/Launch";
 import { ChevronUpIcon } from "@sanity/icons/ChevronUp";
 import { ChevronDownIcon } from "@sanity/icons/ChevronDown";
-import { UserIcon } from "@sanity/icons/User";
 
 interface DeploymentItemProps {
   deployment: DeploymentRecord;
