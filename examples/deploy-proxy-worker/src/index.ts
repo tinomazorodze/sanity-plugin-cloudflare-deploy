@@ -46,9 +46,9 @@ function corsHeaders(origin: string): Headers {
 function json(
   body: Record<string, unknown>,
   status: number,
-  origin: string,
+  origin?: string,
 ): Response {
-  const headers = corsHeaders(origin);
+  const headers = origin ? corsHeaders(origin) : new Headers();
   headers.set("Content-Type", "application/json; charset=utf-8");
   headers.set("Cache-Control", "no-store");
   return new Response(JSON.stringify(body), { status, headers });
@@ -90,8 +90,12 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get("Origin");
     const allowed = allowedOrigins(env);
+    const url = new URL(request.url);
+    const isHealthNavigation = url.pathname === "/health" && request.method === "GET" && !origin;
 
-    if (!origin || !allowed.has(origin)) {
+    // A top-level navigation to /health has no Origin header. Allow that one
+    // route so a user can complete the Access login before returning to Studio.
+    if ((origin && !allowed.has(origin)) || (!origin && !isHealthNavigation)) {
       return new Response("Origin is not allowed.", {
         status: 403,
         headers: { "Cache-Control": "no-store" },
@@ -100,17 +104,15 @@ export default {
 
     // The Studio sends a CORS-safelisted text/plain POST, so browsers do not
     // need to send a preflight. Keep OPTIONS for diagnostics and other clients.
-    if (request.method === "OPTIONS") {
+    if (request.method === "OPTIONS" && origin) {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
-
-    const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       try {
         await verifyAccess(request, env);
-        return json({ ok: true, service: "cloudflare-pages-deploy-proxy" }, 200, origin);
+        return json({ ok: true, service: "cloudflare-pages-deploy-proxy" }, 200, origin || undefined);
       } catch {
-        return json({ ok: false, error: "Cloudflare Access authentication is required." }, 401, origin);
+        return json({ ok: false, error: "Cloudflare Access authentication is required." }, 401, origin || undefined);
       }
     }
 
@@ -162,7 +164,7 @@ export default {
     const deployHook = hooks[targetName];
     if (!deployHook || !/^https:\/\/api\.cloudflare\.com\/client\/v4\/pages\/webhooks\/deploy_hooks\/[\w-]+$/.test(deployHook)) {
       return json(
-        { accepted: false, error: `No valid Deploy Hook is configured for target '${targetName}'.` },
+        { accepted: false, outcome: "rejected", error: `No valid Deploy Hook is configured for target '${targetName}'.` },
         404,
         origin,
       );
@@ -178,6 +180,7 @@ export default {
         return json(
           {
             accepted: false,
+            outcome: "rejected",
             error: `Cloudflare rejected the Deploy Hook request (HTTP ${upstream.status}).`,
           },
           502,
