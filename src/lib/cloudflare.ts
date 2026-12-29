@@ -286,10 +286,11 @@ export async function getCloudflareDeployment(
         "Content-Type": "application/json",
       },
     });
-  } catch (err: any) {
-    throw new Error(
-      `Cloudflare API connection failed: ${err?.message || "Network error"}`,
-    );
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "Network error";
+    throw new Error(`Cloudflare API connection failed: ${detail}`, {
+      cause: err,
+    });
   }
 
   if (!response.ok) {
