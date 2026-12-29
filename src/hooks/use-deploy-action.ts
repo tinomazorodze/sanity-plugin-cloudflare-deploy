@@ -9,6 +9,7 @@ import type {
 import { API_VERSION, DEPLOYMENT_TYPE } from "../lib/constants";
 import {
   triggerDeployTarget,
+  DeploymentTriggerError,
   findMatchingDeployment,
   getCloudflareDeployment,
   mapCloudflareStatusToDeploymentStatus,
@@ -288,8 +289,12 @@ export function useDeployAction({
     } catch (err: any) {
       const errorMessage =
         err?.message || "Failed to trigger Cloudflare deployment";
+      const deploymentStatus =
+        err instanceof DeploymentTriggerError
+          ? err.deploymentStatus
+          : "failure";
       setDeployError(errorMessage);
-      setActiveStatus("failure");
+      setActiveStatus(deploymentStatus);
       setIsDeploying(false);
 
       if (sanityDocId) {
@@ -297,8 +302,10 @@ export function useDeployAction({
           await client
             .patch(sanityDocId)
             .set({
-              status: "failure",
-              completedAt: new Date().toISOString(),
+              status: deploymentStatus,
+              ...(deploymentStatus === "failure"
+                ? { completedAt: new Date().toISOString() }
+                : {}),
               error: errorMessage,
             })
             .append("logs", [
