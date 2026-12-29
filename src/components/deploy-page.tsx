@@ -55,6 +55,7 @@ function DeployPageInner() {
   const {
     isDeploying,
     deployError,
+    activeStatus,
     historyWarning,
     triggerDeployment,
   } = useDeployAction({
@@ -154,10 +155,16 @@ function DeployPageInner() {
 
                 {/* Trigger errors and non-fatal history warnings are distinct. */}
                 {deployError ? (
-                  <Card tone="critical" padding={3} radius={2}>
+                  <Card
+                    tone={activeStatus === "unknown" ? "caution" : "critical"}
+                    padding={3}
+                    radius={2}
+                  >
                     <Stack gap={1}>
                       <Text size={1} weight="semibold">
-                        Deployment failed:
+                        {activeStatus === "unknown"
+                          ? "Deployment outcome unconfirmed:"
+                          : "Deployment failed:"}
                       </Text>
                       <Text size={1}>{deployError}</Text>
                     </Stack>
