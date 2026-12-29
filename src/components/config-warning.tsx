@@ -1,5 +1,5 @@
 import { Card, Stack, Flex, Heading, Text, Box } from "@sanity/ui";
-import WarningOutlineIcon from "@sanity/icons/WarningOutline";
+import { WarningOutlineIcon } from "@sanity/icons/WarningOutline";
 
 interface ConfigWarningProps {
   errors: string[];
@@ -26,8 +26,8 @@ export function ConfigWarning({ errors }: ConfigWarningProps) {
               <Text size={1} weight="semibold">
                 Configuration Issues:
               </Text>
-              {errors.map((err, i) => (
-                <Text key={i} size={1}>
+              {errors.map((err) => (
+                <Text key={err} size={1}>
                   • {err}
                 </Text>
               ))}
