@@ -118,3 +118,12 @@ secret map, triggers Cloudflare server-to-server, and returns HTTP 202 with
   `DEPLOY_HOOKS`.
 - **502 from the proxy**: the Worker could not reach the hook or Cloudflare
   rejected it. Inspect Worker logs and verify the rotated Deploy Hook URL.
+
+## Scope of this proxy
+
+This Worker protects Deploy Hook URLs and solves the browser CORS issue for
+triggering. It does not proxy Cloudflare Pages deployment-status API calls.
+The current plugin's optional `cloudflare.apiToken` is still used by
+browser-side tracking code and can be exposed in the Studio bundle. Do not put a
+privileged or long-lived API token in `SANITY_STUDIO_*` variables. Server-side
+status tracking is tracked separately in SPCD-6.
