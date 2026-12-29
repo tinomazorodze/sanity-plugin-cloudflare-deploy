@@ -15,8 +15,9 @@ export function ConfigWarning({ errors }: ConfigWarningProps) {
         </Flex>
 
         <Text size={1}>
-          The Cloudflare Deploy plugin requires at least one configured Deploy
-          Hook to trigger builds.
+          The Cloudflare Deploy plugin requires at least one configured target
+          and a deployment endpoint. For cross-origin Studios, use the secure
+          Cloudflare Worker deploy proxy.
         </Text>
 
         {errors.length > 0 && (
@@ -36,22 +37,22 @@ export function ConfigWarning({ errors }: ConfigWarningProps) {
 
         <Stack gap={2}>
           <Text size={1} weight="semibold">
-            How to set up a Cloudflare Pages Deploy Hook:
+            Recommended setup: secure Cloudflare Pages deploy proxy
           </Text>
           <Text size={1}>
-            1. Open the <strong>Cloudflare Dashboard</strong> and go to{" "}
-            <strong>Workers & Pages</strong>.
+            1. Deploy the included Access-protected Worker example from the
+            package repository.
           </Text>
           <Text size={1}>
-            2. Select your Pages project, then navigate to{" "}
-            <strong>Settings → Builds & deployments</strong>.
+            2. Create a Deploy Hook for each Pages project and store the URLs
+            in the Worker secret named <strong>DEPLOY_HOOKS</strong>.
           </Text>
           <Text size={1}>
-            3. Scroll down to <strong>Deploy hooks</strong> and click{" "}
-            <strong>Add deploy hook</strong>.
+            3. Protect the Worker hostname with Cloudflare Access and allow
+            your Studio origin in the Worker configuration.
           </Text>
           <Text size={1}>
-            4. Copy the generated webhook URL and configure your Sanity Studio:
+            4. Configure the public Worker endpoint in your Sanity Studio:
           </Text>
 
           <Box paddingTop={1}>
@@ -63,8 +64,16 @@ export default defineConfig({
   // ...
   plugins: [
     cloudflareDeployTool({
-      deployHook: process.env.SANITY_STUDIO_CLOUDFLARE_DEPLOY_HOOK,
-      targetName: "Production",
+      deployProxy: {
+        endpoint: process.env.SANITY_STUDIO_CLOUDFLARE_DEPLOY_PROXY!,
+      },
+      targets: [
+        {
+          name: "production",
+          label: "Production",
+          environment: "production",
+        },
+      ],
     }),
   ],
 });`}
