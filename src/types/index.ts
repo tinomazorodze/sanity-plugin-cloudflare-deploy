@@ -15,6 +15,12 @@ export type DeploymentEnvironment =
   | "staging"
   | "custom";
 
+export type DeploymentTrackingStatus =
+  | "waiting"
+  | "tracking"
+  | "unavailable"
+  | "timed_out";
+
 export interface DeploymentLog {
   timestamp: string;
   message: string;
@@ -34,10 +40,26 @@ export interface CloudflareApiConfig {
   projectName: string;
 }
 
+export interface CloudflareDeployProxyConfig {
+  /**
+   * HTTPS URL of the Cloudflare Worker deploy proxy endpoint, including its
+   * route path (for example, https://deploy-proxy.example.com/deploy).
+   *
+   * The Worker should be protected by Cloudflare Access and configured with
+   * the Deploy Hook URLs as Worker secrets.
+   */
+  endpoint: string;
+}
+
 export interface CloudflareDeployTarget {
   name: string;
   label?: string;
-  deployHook: string;
+  /**
+   * Legacy direct Deploy Hook URL. Prefer the root-level deployProxy option:
+   * direct browser requests may be rejected by Cloudflare's CORS policy, and
+   * the URL is exposed in the Studio bundle.
+   */
+  deployHook?: string;
   environment?: string;
   cloudflare?: CloudflareApiConfig;
 }
@@ -46,7 +68,10 @@ export interface CloudflareDeployToolConfig {
   name?: string;
   title?: string;
   icon?: React.ComponentType;
+  /** Legacy direct Deploy Hook URL. Prefer deployProxy. */
   deployHook?: string;
+  /** Secure server-side proxy used for every configured target. */
+  deployProxy?: CloudflareDeployProxyConfig;
   targetName?: string;
   targets?: CloudflareDeployTarget[];
   defaultTarget?: string;
@@ -63,6 +88,7 @@ export interface DeploymentRecord {
 
   environment: string;
   status: DeploymentStatus;
+  trackingStatus?: DeploymentTrackingStatus;
   trigger: DeploymentTrigger;
 
   startedAt: string;
@@ -124,7 +150,10 @@ export interface CloudflarePagesDeployment {
 export interface NormalizedDeployTarget {
   name: string;
   label: string;
-  deployHook: string;
+  /** Set when using the legacy direct-hook mode. */
+  deployHook?: string;
+  /** Set when the root-level secure deploy proxy is configured. */
+  deployProxyEndpoint?: string;
   environment: string;
   cloudflare?: CloudflareApiConfig;
 }
