@@ -71,7 +71,7 @@ export function DeploymentStatusBadge({
   }
 
   return (
-    <Badge tone={tone} size={size}>
+    <Badge tone={tone} fontSize={size}>
       <Flex align="center" gap={1}>
         {showIcon && (
           <span
