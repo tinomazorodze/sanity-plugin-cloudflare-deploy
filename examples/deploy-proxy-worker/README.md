@@ -39,9 +39,10 @@ Worker even if someone attempts to call its `workers.dev` address directly.
 4. Create a new Deploy Hook in each Pages project. If an existing hook URL has
    been exposed, delete it and create a replacement first.
 
-5. Prepare a temporary secrets file for the first deployment. The JSON keys
-   must match target `name` values in the Sanity plugin configuration. Create
-   `secrets.json` in this directory (it is ignored by Git):
+5. Prepare a temporary secrets file for the first deployment. Each inner JSON
+   key must use `workspace:targetName` format. Workspace values are `ibzim`,
+   `ibsa`, or `ibng`; target names must match the Sanity plugin target `name`.
+   Create `secrets.json` in this directory (it is ignored by Git):
 
    ```json
    {
@@ -49,8 +50,9 @@ Worker even if someone attempts to call its `workers.dev` address directly.
    }
    ```
 
-   Include additional targets in the inner JSON string when needed. Never
-   commit this file or paste real hook URLs into source control.
+   Add the equivalent entries for each Pages project. For IBSA and IBNG, use
+   `workspace=ibsa` and `workspace=ibng` in their respective plugin endpoints.
+   Never commit this file or paste real hook URLs into source control.
 
 6. Deploy the Worker and upload the secret in the same operation:
 
@@ -74,7 +76,8 @@ Worker even if someone attempts to call its `workers.dev` address directly.
    ```ts
    cloudflareDeployTool({
      deployProxy: {
-       endpoint: "https://deploy-proxy.example.com/deploy",
+       // Use a distinct workspace query value for each Sanity workspace.
+       endpoint: "https://deploy-proxy.example.com/deploy?workspace=ibzim",
      },
      targets: [
        {
