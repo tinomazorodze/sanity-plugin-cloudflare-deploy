@@ -81,13 +81,13 @@ Worker even if someone attempts to call its `workers.dev` address directly.
      },
      targets: [
        {
-         name: "production",
+         name: "Production",
          label: "Production",
          environment: "production",
          // Cloudflare API config remains optional and is used only for tracking.
        },
        {
-         name: "staging",
+         name: "Staging",
          label: "Staging",
          environment: "staging",
        },
