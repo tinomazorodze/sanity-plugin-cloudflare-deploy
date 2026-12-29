@@ -1,0 +1,14 @@
+name = "sanity-cloudflare-deploy-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-12-29"
+
+[vars]
+# Replace with your Cloudflare Zero Trust team domain.
+TEAM_DOMAIN = "https://YOUR-TEAM.cloudflareaccess.com"
+# Copy the AUD tag from the Cloudflare Access application protecting this Worker.
+POLICY_AUD = "REPLACE_WITH_ACCESS_APPLICATION_AUD"
+# Exact origins only; comma-separated if more than one Studio uses this proxy.
+ALLOWED_ORIGINS = "https://studios.xfinitypros.com"
+
+[secrets]
+required = ["DEPLOY_HOOKS"]
