@@ -48,7 +48,7 @@ export function normalizeConfig(config?: CloudflareDeployToolConfig): {
   ) {
     const targetName = rootConfig.targetName || "Production";
     targets.push({
-      name: targetName.toLowerCase().replace(/\s+/g, "-"),
+      name: targetName,
       label: targetName,
       deployHook: rootConfig.deployHook,
       deployProxyEndpoint,
