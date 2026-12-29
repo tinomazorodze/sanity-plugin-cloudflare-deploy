@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "fix/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Build, lint, types, and Worker bundle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.12
+          cache: pnpm
+
+      - name: Install plugin dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build plugin package
+        run: pnpm build
+
+      - name: Lint plugin source
+        run: pnpm lint
+
+      - name: Check TypeScript
+        run: pnpm exec tsc --noEmit --project tsconfig.build.json
+
+      - name: Install Worker example dependencies
+        working-directory: examples/deploy-proxy-worker
+        run: npm install --no-save --package-lock=false --ignore-scripts
+
+      - name: Validate Worker bundle
+        working-directory: examples/deploy-proxy-worker
+        run: npm exec -- wrangler deploy --dry-run --outdir=/tmp/deploy-proxy-worker-dist
