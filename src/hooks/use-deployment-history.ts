@@ -33,7 +33,10 @@ export function useDeploymentHistory(
   useEffect(() => {
     let isMounted = true;
 
-    void Promise.resolve().then(() => {\n      if (isMounted) return fetchHistory();\n      return undefined;\n    });
+    void Promise.resolve().then(() => {
+      if (isMounted) return fetchHistory();
+      return undefined;
+    });
 
     // Setup real-time listener for deployment document changes
     const subscription = client
