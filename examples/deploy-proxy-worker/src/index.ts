@@ -11,17 +11,15 @@ interface Env {
   DEPLOY_HOOKS: string;
 }
 
-let remoteJwks: ReturnType<typeof createRemoteJWKSet> | undefined;
-let remoteJwksIssuer: string | undefined;
+const jwksByIssuer = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
 function getJwks(issuer: string) {
-  if (!remoteJwks || remoteJwksIssuer !== issuer) {
-    remoteJwksIssuer = issuer;
-    remoteJwks = createRemoteJWKSet(
-      new URL(`${issuer}/cdn-cgi/access/certs`),
-    );
+  let jwks = jwksByIssuer.get(issuer);
+  if (!jwks) {
+    jwks = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`));
+    jwksByIssuer.set(issuer, jwks);
   }
-  return remoteJwks;
+  return jwks;
 }
 
 function allowedOrigins(env: Env): Set<string> {
@@ -71,6 +69,15 @@ async function verifyAccess(request: Request, env: Env): Promise<void> {
   });
 }
 
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((entry) => typeof entry === "string")
+  );
+}
+
 function loadDeployHooks(env: Env): Record<string, string> {
   let hooks: unknown;
   try {
@@ -79,11 +86,11 @@ function loadDeployHooks(env: Env): Record<string, string> {
     throw new Error("DEPLOY_HOOKS must contain a valid JSON object.");
   }
 
-  if (!hooks || typeof hooks !== "object" || Array.isArray(hooks)) {
-    throw new Error("DEPLOY_HOOKS must be a JSON object.");
+  if (!isStringRecord(hooks)) {
+    throw new Error("DEPLOY_HOOKS must be an object containing only string values.");
   }
 
-  return hooks as Record<string, string>;
+  return hooks;
 }
 
 export default {
