@@ -3,6 +3,7 @@ import type {
   CloudflarePagesDeployment,
   DeploymentRecord,
   DeploymentStatus,
+  NormalizedDeployTarget,
 } from "../types";
 
 /**
@@ -24,7 +25,8 @@ export async function triggerDeployHook(deployHook: string): Promise<void> {
     });
   } catch (err: any) {
     throw new Error(
-      `Network error while contacting Cloudflare: ${err?.message || "Check your internet connection"}`,
+      "The direct Cloudflare Deploy Hook request could not be read by the Studio browser. Cloudflare Pages Deploy Hooks do not provide the CORS headers required for this cross-origin request. Configure the secure deployProxy Worker instead. " +
+        (err instanceof Error ? err.message : "Network request failed."),
     );
   }
 
@@ -52,6 +54,66 @@ export async function triggerDeployHook(deployHook: string): Promise<void> {
  * Alias for triggerDeployHook for backwards compatibility.
  */
 export const triggerCloudflareDeploy = triggerDeployHook;
+
+
+/**
+ * Triggers a configured target through the secure proxy when available.
+ * The direct Deploy Hook path is retained for backward compatibility only;
+ * cross-origin browser requests to Cloudflare may be blocked by CORS.
+ */
+export async function triggerDeployTarget(
+  target: NormalizedDeployTarget,
+): Promise<void> {
+  if (target.deployProxyEndpoint) {
+    let response: Response;
+
+    try {
+      // Use a CORS-safelisted Content-Type and no custom headers. Cloudflare
+      // Access authenticates the browser session using its application cookie;
+      // the Worker validates the Access JWT before touching the Deploy Hook.
+      response = await fetch(target.deployProxyEndpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "text/plain;charset=UTF-8",
+        },
+        body: target.name,
+      });
+    } catch (error) {
+      throw new Error(
+        "Could not reach the secure deployment proxy. Open its /health URL in a new tab, complete Cloudflare Access sign-in, then retry. Check that the proxy endpoint and Studio origin are configured correctly.",
+        { cause: error },
+      );
+    }
+
+    let result: { accepted?: boolean; error?: string } | null = null;
+    try {
+      result = (await response.json()) as {
+        accepted?: boolean;
+        error?: string;
+      };
+    } catch {
+      // A non-JSON response is not proof that a deployment was accepted.
+    }
+
+    if (!response.ok || result?.accepted !== true) {
+      const detail =
+        result?.error ||
+        `The deployment proxy returned HTTP ${response.status} without confirming acceptance.`;
+      throw new Error(detail);
+    }
+
+    return;
+  }
+
+  if (!target.deployHook) {
+    throw new Error(
+      "No deployment endpoint is configured. Set deployProxy.endpoint or a legacy deployHook.",
+    );
+  }
+
+  await triggerDeployHook(target.deployHook);
+}
 
 /**
  * Cloudflare Pages API endpoint base URL.
