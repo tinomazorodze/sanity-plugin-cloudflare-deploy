@@ -195,8 +195,8 @@ export function DeploymentItem({ deployment }: DeploymentItemProps) {
                     <Text size={0} weight="semibold" muted>
                       Activity log:
                     </Text>
-                    {logs.map((log, idx) => (
-                      <Flex key={idx} gap={2} align="flex-start">
+                    {logs.map((log) => (
+                      <Flex key={`${log.timestamp}-${log.message}`} gap={2} align="flex-start">
                         <Text size={0} muted style={{ whiteSpace: "nowrap" }}>
                           {formatFullDate(log.timestamp).split(", ")[1] ||
                             log.timestamp}
