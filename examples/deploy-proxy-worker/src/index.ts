@@ -1,0 +1,200 @@
+import { createRemoteJWKSet, jwtVerify } from "jose";
+
+interface Env {
+  /** Full Cloudflare Access team issuer, e.g. https://example.cloudflareaccess.com */
+  TEAM_DOMAIN: string;
+  /** AUD tag from the Cloudflare Access self-hosted application. */
+  POLICY_AUD: string;
+  /** Comma-separated exact Studio origins, no paths. */
+  ALLOWED_ORIGINS: string;
+  /** JSON object mapping target names to Deploy Hook URLs. Store as a Worker secret. */
+  DEPLOY_HOOKS: string;
+}
+
+let remoteJwks: ReturnType<typeof createRemoteJWKSet> | undefined;
+let remoteJwksIssuer: string | undefined;
+
+function getJwks(issuer: string) {
+  if (!remoteJwks || remoteJwksIssuer !== issuer) {
+    remoteJwksIssuer = issuer;
+    remoteJwks = createRemoteJWKSet(
+      new URL(`${issuer}/cdn-cgi/access/certs`),
+    );
+  }
+  return remoteJwks;
+}
+
+function allowedOrigins(env: Env): Set<string> {
+  return new Set(
+    env.ALLOWED_ORIGINS.split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  );
+}
+
+function corsHeaders(origin: string): Headers {
+  return new Headers({
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Credentials": "true",
+    "Access-Control-Allow-Methods": "POST, OPTIONS, GET",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Max-Age": "600",
+    Vary: "Origin",
+  });
+}
+
+function json(
+  body: Record<string, unknown>,
+  status: number,
+  origin: string,
+): Response {
+  const headers = corsHeaders(origin);
+  headers.set("Content-Type", "application/json; charset=utf-8");
+  headers.set("Cache-Control", "no-store");
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+async function verifyAccess(request: Request, env: Env): Promise<void> {
+  const assertion = request.headers.get("Cf-Access-Jwt-Assertion");
+  if (!assertion) {
+    throw new Error("Cloudflare Access identity assertion is missing.");
+  }
+
+  const issuer = env.TEAM_DOMAIN.replace(/\/$/, "");
+  if (!issuer.startsWith("https://") || !env.POLICY_AUD) {
+    throw new Error("The Worker Access issuer or audience is not configured.");
+  }
+
+  await jwtVerify(assertion, getJwks(issuer), {
+    issuer,
+    audience: env.POLICY_AUD,
+  });
+}
+
+function loadDeployHooks(env: Env): Record<string, string> {
+  let hooks: unknown;
+  try {
+    hooks = JSON.parse(env.DEPLOY_HOOKS);
+  } catch {
+    throw new Error("DEPLOY_HOOKS must contain a valid JSON object.");
+  }
+
+  if (!hooks || typeof hooks !== "object" || Array.isArray(hooks)) {
+    throw new Error("DEPLOY_HOOKS must be a JSON object.");
+  }
+
+  return hooks as Record<string, string>;
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const origin = request.headers.get("Origin");
+    const allowed = allowedOrigins(env);
+
+    if (!origin || !allowed.has(origin)) {
+      return new Response("Origin is not allowed.", {
+        status: 403,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+
+    // The Studio sends a CORS-safelisted text/plain POST, so browsers do not
+    // need to send a preflight. Keep OPTIONS for diagnostics and other clients.
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
+    const url = new URL(request.url);
+    if (url.pathname === "/health" && request.method === "GET") {
+      try {
+        await verifyAccess(request, env);
+        return json({ ok: true, service: "cloudflare-pages-deploy-proxy" }, 200, origin);
+      } catch {
+        return json({ ok: false, error: "Cloudflare Access authentication is required." }, 401, origin);
+      }
+    }
+
+    if (url.pathname !== "/deploy" || request.method !== "POST") {
+      return json({ accepted: false, error: "Not found." }, 404, origin);
+    }
+
+    try {
+      await verifyAccess(request, env);
+    } catch {
+      return json(
+        {
+          accepted: false,
+          error:
+            "Cloudflare Access authentication failed. Open the proxy health URL, sign in, and retry.",
+        },
+        401,
+        origin,
+      );
+    }
+
+    if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("text/plain")) {
+      return json(
+        { accepted: false, error: "Expected a text/plain target name." },
+        415,
+        origin,
+      );
+    }
+
+    const targetName = (await request.text()).trim();
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(targetName)) {
+      return json({ accepted: false, error: "Invalid deployment target." }, 400, origin);
+    }
+
+    let hooks: Record<string, string>;
+    try {
+      hooks = loadDeployHooks(env);
+    } catch (error) {
+      return json(
+        {
+          accepted: false,
+          error: error instanceof Error ? error.message : "Worker configuration is invalid.",
+        },
+        500,
+        origin,
+      );
+    }
+
+    const deployHook = hooks[targetName];
+    if (!deployHook || !/^https:\/\/api\.cloudflare\.com\/client\/v4\/pages\/webhooks\/deploy_hooks\/[\w-]+$/.test(deployHook)) {
+      return json(
+        { accepted: false, error: `No valid Deploy Hook is configured for target '${targetName}'.` },
+        404,
+        origin,
+      );
+    }
+
+    try {
+      const upstream = await fetch(deployHook, {
+        method: "POST",
+        signal: AbortSignal.timeout(15_000),
+      });
+
+      if (!upstream.ok) {
+        return json(
+          {
+            accepted: false,
+            error: `Cloudflare rejected the Deploy Hook request (HTTP ${upstream.status}).`,
+          },
+          502,
+          origin,
+        );
+      }
+
+      return json({ accepted: true, target: targetName }, 202, origin);
+    } catch {
+      return json(
+        {
+          accepted: false,
+          error: "The Worker could not reach Cloudflare. The deployment request was not confirmed.",
+        },
+        502,
+        origin,
+      );
+    }
+  },
+};
