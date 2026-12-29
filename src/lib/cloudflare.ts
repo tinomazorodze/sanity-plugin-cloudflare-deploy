@@ -6,6 +6,32 @@ import type {
   NormalizedDeployTarget,
 } from "../types";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function getCloudflareErrorMessage(value: unknown): string | undefined {
+  if (!isRecord(value)) return undefined;
+  const errors = value.errors;
+  if (Array.isArray(errors)) {
+    const firstError: unknown = errors[0];
+    if (isRecord(firstError) && typeof firstError.message === "string") {
+      return firstError.message;
+    }
+  }
+  return undefined;
+}
+
+function isCloudflarePagesDeployment(
+  value: unknown,
+): value is CloudflarePagesDeployment {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.created_on === "string"
+  );
+}
+
 export class DeploymentTriggerError extends Error {
   readonly deploymentStatus: "failure" | "unknown";
 
@@ -43,12 +69,12 @@ export async function triggerDeployHook(deployHook: string): Promise<void> {
   if (!response.ok) {
     let errorDetail = "";
     try {
-      const data = await response.json();
-      if (Array.isArray(data?.errors) && data.errors.length > 0) {
-        errorDetail = data.errors.map((e: any) => e.message).join(", ");
-      } else if (data?.message) {
-        errorDetail = data.message;
-      }
+      const data: unknown = await response.json();
+      errorDetail =
+        getCloudflareErrorMessage(data) ||
+        (isRecord(data) && typeof data.message === "string"
+          ? data.message
+          : "");
     } catch {
       // Body may not be JSON
     }
@@ -103,11 +129,21 @@ export async function triggerDeployTarget(
       error?: string;
     } | null = null;
     try {
-      result = (await response.json()) as {
-        accepted?: boolean;
-        outcome?: "rejected" | "unknown";
-        error?: string;
-      };
+      const payload: unknown = await response.json();
+      if (isRecord(payload)) {
+        result = {
+          accepted:
+            typeof payload.accepted === "boolean"
+              ? payload.accepted
+              : undefined,
+          outcome:
+            payload.outcome === "rejected" || payload.outcome === "unknown"
+              ? payload.outcome
+              : undefined,
+          error:
+            typeof payload.error === "string" ? payload.error : undefined,
+        };
+      }
     } catch {
       // A non-JSON response is not proof that a deployment was accepted.
     }
@@ -195,10 +231,11 @@ export async function listCloudflareDeployments(
         "Content-Type": "application/json",
       },
     });
-  } catch (err: any) {
-    throw new Error(
-      `Cloudflare API connection failed: ${err?.message || "Network error"}`,
-    );
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "Network error";
+    throw new Error(`Cloudflare API connection failed: ${detail}`, {
+      cause: err,
+    });
   }
 
   if (!response.ok) {
@@ -214,19 +251,20 @@ export async function listCloudflareDeployments(
     throw new Error(message);
   }
 
-  const data = (await response.json()) as {
-    success: boolean;
-    result?: CloudflarePagesDeployment[];
-    errors?: Array<{ message: string }>;
-  };
+  const data: unknown = await response.json();
+  if (!isRecord(data) || typeof data.success !== "boolean") {
+    throw new Error("Cloudflare returned an invalid deployments response.");
+  }
   if (!data.success) {
     const msg =
-      data.errors?.[0]?.message ||
+      getCloudflareErrorMessage(data) ||
       "Failed to retrieve deployments from Cloudflare";
     throw new Error(`Cloudflare API error: ${msg}`);
   }
 
-  return data.result || [];
+  return Array.isArray(data.result)
+    ? data.result.filter(isCloudflarePagesDeployment)
+    : [];
 }
 
 /**
@@ -260,14 +298,14 @@ export async function getCloudflareDeployment(
     );
   }
 
-  const data = (await response.json()) as {
-    success: boolean;
-    result?: CloudflarePagesDeployment;
-    errors?: Array<{ message: string }>;
-  };
-  if (!data.success || !data.result) {
+  const data: unknown = await response.json();
+  if (
+    !isRecord(data) ||
+    data.success !== true ||
+    !isCloudflarePagesDeployment(data.result)
+  ) {
     throw new Error(
-      data.errors?.[0]?.message || "Deployment not found on Cloudflare",
+      getCloudflareErrorMessage(data) || "Deployment not found on Cloudflare",
     );
   }
 
