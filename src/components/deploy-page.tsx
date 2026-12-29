@@ -25,7 +25,7 @@ import { DeploymentStatusBadge } from "./deployment-status-badge";
 import { DeploymentHistory } from "./deployment-history";
 import { TargetSelector } from "./target-selector";
 import { ConfigWarning } from "./config-warning";
-import InboxIcon from "@sanity/icons/Inbox";
+import { InboxIcon } from "@sanity/icons/Inbox";
 
 export interface DeployPageProps {
   tool?: Tool<CloudflareDeployToolConfig>;
