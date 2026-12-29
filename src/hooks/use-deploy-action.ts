@@ -311,8 +311,11 @@ export function useDeployAction({
             .append("logs", [
               {
                 timestamp: new Date().toISOString(),
-                message: `Deployment failed: ${errorMessage}`,
-                type: "error",
+                message:
+                  deploymentStatus === "unknown"
+                    ? `Deployment outcome unconfirmed: ${errorMessage}`
+                    : `Deployment failed: ${errorMessage}`,
+                type: deploymentStatus === "unknown" ? "warning" : "error",
               },
             ])
             .commit();
