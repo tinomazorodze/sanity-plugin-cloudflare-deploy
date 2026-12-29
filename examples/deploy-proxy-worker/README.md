@@ -46,7 +46,7 @@ Worker even if someone attempts to call its `workers.dev` address directly.
 
    ```json
    {
-     "DEPLOY_HOOKS": "{\\"production\\":\\"https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/NEW_PRODUCTION_HOOK_ID\\"}"
+     "DEPLOY_HOOKS": "{\"ibzim:Production\":\"https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/NEW_IBZIM_HOOK_ID\",\"ibsa:Production\":\"https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/NEW_IBSA_HOOK_ID\",\"ibng:Production\":\"https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/NEW_IBNG_HOOK_ID\"}"
    }
    ```
 
