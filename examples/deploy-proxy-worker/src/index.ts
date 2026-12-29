@@ -116,6 +116,15 @@ export default {
       }
     }
 
+    // All API calls require an explicit allowed Studio Origin. This check is
+    // separate from Access authentication; CORS is not an authentication layer.
+    if (!origin) {
+      return new Response("Origin is required.", {
+        status: 403,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+
     if (url.pathname !== "/deploy" || request.method !== "POST") {
       return json({ accepted: false, error: "Not found." }, 404, origin);
     }
