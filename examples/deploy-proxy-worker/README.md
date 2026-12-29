@@ -39,26 +39,30 @@ Worker even if someone attempts to call its `workers.dev` address directly.
 4. Create a new Deploy Hook in each Pages project. If an existing hook URL has
    been exposed, delete it and create a replacement first.
 
-5. Store the hook mapping as a Worker secret. The JSON keys must match target
-   `name` values in the Sanity plugin configuration:
-
-   ```sh
-   npx wrangler secret put DEPLOY_HOOKS
-   ```
-
-   Example secret value (enter interactively; do not commit it):
+5. Prepare a temporary secrets file for the first deployment. The JSON keys
+   must match target `name` values in the Sanity plugin configuration. Create
+   `secrets.json` in this directory (it is ignored by Git):
 
    ```json
    {
-     "production": "https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/NEW_PRODUCTION_HOOK_ID",
-     "staging": "https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/NEW_STAGING_HOOK_ID"
+     "DEPLOY_HOOKS": "{\\"production\\":\\"https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/NEW_PRODUCTION_HOOK_ID\\"}"
    }
    ```
 
-6. Deploy the Worker:
+   Include additional targets in the inner JSON string when needed. Never
+   commit this file or paste real hook URLs into source control.
+
+6. Deploy the Worker and upload the secret in the same operation:
 
    ```sh
-   npx wrangler deploy
+   npx wrangler deploy --secrets-file secrets.json
+   ```
+
+   After deployment succeeds, securely delete the local file. Wrangler stores
+   the value as an encrypted Worker secret. For later secret rotation, use:
+
+   ```sh
+   npx wrangler secret put DEPLOY_HOOKS
    ```
 
 7. Add the Worker hostname to the Access application and verify its policy.
