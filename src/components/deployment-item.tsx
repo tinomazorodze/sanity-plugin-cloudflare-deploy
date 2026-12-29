@@ -11,10 +11,10 @@ import {
 } from "@sanity/ui";
 import type { DeploymentRecord } from "../types";
 import { DeploymentStatusBadge } from "./deployment-status-badge";
-import LaunchIcon from "@sanity/icons/Launch";
-import ChevronUpIcon from "@sanity/icons/ChevronUp";
-import ChevronDownIcon from "@sanity/icons/ChevronDown";
-import UserIcon from "@sanity/icons/User";
+import { LaunchIcon } from "@sanity/icons/Launch";
+import { ChevronUpIcon } from "@sanity/icons/ChevronUp";
+import { ChevronDownIcon } from "@sanity/icons/ChevronDown";
+import { UserIcon } from "@sanity/icons/User";
 
 interface DeploymentItemProps {
   deployment: DeploymentRecord;
@@ -95,12 +95,12 @@ export function DeploymentItem({ deployment }: DeploymentItemProps) {
           <Flex align="center" gap={2} wrap="wrap">
             <DeploymentStatusBadge status={status} size={1} />
 
-            <Badge tone="default" size={1}>
+            <Badge tone="default" fontSize={1}>
               {environment || "Production"}
             </Badge>
 
             {trigger && trigger !== "manual" && (
-              <Badge tone="primary" size={1}>
+              <Badge tone="primary" fontSize={1}>
                 {trigger}
               </Badge>
             )}
@@ -147,13 +147,8 @@ export function DeploymentItem({ deployment }: DeploymentItemProps) {
               />
             ) : (
               <Avatar
-                initials={
-                  triggeredBy?.name
-                    ? triggeredBy.name.slice(0, 2).toUpperCase()
-                    : undefined
-                }
                 size={1}
-                icon={!triggeredBy?.name ? UserIcon : undefined}
+                title={triggeredBy?.name || triggeredBy?.email || "Unknown user"}
               />
             )}
 
@@ -208,13 +203,8 @@ export function DeploymentItem({ deployment }: DeploymentItemProps) {
                         </Text>
                         <Text
                           size={0}
-                          tone={
-                            log.type === "error"
-                              ? "critical"
-                              : log.type === "success"
-                                ? "positive"
-                                : "default"
-                          }
+                          muted={log.type !== "error" && log.type !== "success"}
+                          weight={log.type === "error" || log.type === "success" ? "semibold" : undefined}
                         >
                           {log.message}
                         </Text>
