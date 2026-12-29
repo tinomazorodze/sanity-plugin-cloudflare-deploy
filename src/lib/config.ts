@@ -1,4 +1,5 @@
 import type {
+  CloudflareApiConfig,
   CloudflareDeployToolConfig,
   NormalizedDeployTarget,
 } from "../types";
