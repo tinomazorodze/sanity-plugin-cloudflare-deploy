@@ -163,6 +163,7 @@ export default {
       return json(
         {
           accepted: false,
+          outcome: "rejected",
           error: error instanceof Error ? error.message : "Worker configuration is invalid.",
         },
         500,
@@ -202,7 +203,8 @@ export default {
       return json(
         {
           accepted: false,
-          error: "The Worker could not reach Cloudflare. The deployment request was not confirmed.",
+          outcome: "unknown",
+          error: "The Worker could not confirm Cloudflare's response. The deployment may have been triggered; check Cloudflare before retrying.",
         },
         502,
         origin,
