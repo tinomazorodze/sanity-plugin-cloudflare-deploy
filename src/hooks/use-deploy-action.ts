@@ -8,7 +8,7 @@ import type {
 } from "../types";
 import { API_VERSION, DEPLOYMENT_TYPE } from "../lib/constants";
 import {
-  triggerDeployHook,
+  triggerDeployTarget,
   findMatchingDeployment,
   getCloudflareDeployment,
   mapCloudflareStatusToDeploymentStatus,
@@ -24,6 +24,7 @@ interface UseDeployActionOptions {
 export interface UseDeployActionResult {
   isDeploying: boolean;
   deployError: string | null;
+  historyWarning: string | null;
   activeDeploymentId: string | null;
   activeStatus: DeploymentStatus | null;
   triggerDeployment: () => Promise<void>;
@@ -39,6 +40,7 @@ export function useDeployAction({
   const client = useClient({ apiVersion: API_VERSION });
   const [isDeploying, setIsDeploying] = useState<boolean>(false);
   const [deployError, setDeployError] = useState<string | null>(null);
+  const [historyWarning, setHistoryWarning] = useState<string | null>(null);
   const [activeDeploymentId, setActiveDeploymentId] = useState<string | null>(
     null,
   );
@@ -59,6 +61,7 @@ export function useDeployAction({
 
   const resetError = useCallback(() => {
     setDeployError(null);
+    setHistoryWarning(null);
   }, []);
 
   const triggerDeployment = useCallback(async () => {
@@ -67,8 +70,8 @@ export function useDeployAction({
       return;
     }
 
-    if (!target.deployHook) {
-      setDeployError("Selected target has no Deploy Hook configured.");
+    if (!target.deployProxyEndpoint && !target.deployHook) {
+      setDeployError("Selected target has no deployment endpoint configured.");
       return;
     }
 
@@ -85,6 +88,7 @@ export function useDeployAction({
 
     setIsDeploying(true);
     setDeployError(null);
+    setHistoryWarning(null);
     setActiveStatus("triggering");
 
     const startedAt = new Date().toISOString();
@@ -113,24 +117,35 @@ export function useDeployAction({
       sanityDocId = createdDoc._id;
       setActiveDeploymentId(sanityDocId);
 
-      // Step 2: Trigger the Cloudflare Deploy Hook
-      await triggerDeployHook(target.deployHook);
+      // Step 2: Trigger through the protected proxy (preferred) or the
+      // legacy direct Deploy Hook path.
+      await triggerDeployTarget(target);
 
-      // Step 3: Deployment Hook accepted -> update status to "triggered"
+      // The proxy has confirmed that Cloudflare accepted the hook request.
+      // From this point onward, history persistence errors must not turn a
+      // successfully triggered deployment into a false deployment failure.
       setActiveStatus("triggered");
-      await client
-        .patch(sanityDocId)
-        .set({
-          status: "triggered",
-        })
-        .append("logs", [
-          {
-            timestamp: new Date().toISOString(),
-            message: "Cloudflare Deploy Hook accepted the request.",
-            type: "success",
-          },
-        ])
-        .commit();
+      try {
+        await client
+          .patch(sanityDocId)
+          .set({ status: "triggered" })
+          .append("logs", [
+            {
+              timestamp: new Date().toISOString(),
+              message: "Cloudflare accepted the deployment trigger request.",
+              type: "success",
+            },
+          ])
+          .commit();
+      } catch (historyErr) {
+        console.error(
+          "Cloudflare accepted the deployment, but its Sanity history update failed:",
+          historyErr,
+        );
+        setHistoryWarning(
+          "Cloudflare accepted the deployment request, but Sanity could not update its history record. Refresh history or inspect the dataset permissions.",
+        );
+      }
 
       // Step 4: If Cloudflare API credentials are provided, track live build status
       if (target.cloudflare) {
@@ -257,15 +272,19 @@ export function useDeployAction({
         setIsDeploying(false);
       }
 
-      onSuccess?.({
-        _id: sanityDocId,
-        _type: DEPLOYMENT_TYPE,
-        environment: target.environment || target.name,
-        status: target.cloudflare ? "building" : "triggered",
-        trigger: "manual",
-        startedAt,
-        triggeredBy: user,
-      });
+      try {
+        onSuccess?.({
+          _id: sanityDocId,
+          _type: DEPLOYMENT_TYPE,
+          environment: target.environment || target.name,
+          status: target.cloudflare ? "building" : "triggered",
+          trigger: "manual",
+          startedAt,
+          triggeredBy: user,
+        });
+      } catch (callbackErr) {
+        console.error("Deployment succeeded, but the success callback failed:", callbackErr);
+      }
     } catch (err: any) {
       const errorMessage =
         err?.message || "Failed to trigger Cloudflare deployment";
@@ -302,6 +321,7 @@ export function useDeployAction({
   return {
     isDeploying,
     deployError,
+    historyWarning,
     activeDeploymentId,
     activeStatus,
     triggerDeployment,
