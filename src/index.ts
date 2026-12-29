@@ -1,3 +1,6 @@
 export { cloudflareDeployTool } from "./deploy-tool";
 
-export type { CloudflareDeployToolConfig } from "./types";
+export type {
+  CloudflareDeployProxyConfig,
+  CloudflareDeployToolConfig,
+} from "./types";
