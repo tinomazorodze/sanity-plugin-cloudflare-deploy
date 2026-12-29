@@ -159,7 +159,9 @@ export function useDeployAction({
           const maxAttempts = 60; // Up to ~10 minutes
           const delays = [1500, 3000, 5000, 5000, 10000];
 
-          // Poll requests and Sanity updates must run sequentially to avoid request bursts.\n          /* oxlint-disable no-await-in-loop */\n          while (attempts < maxAttempts && !abortController.signal.aborted) {
+          // Poll requests and Sanity updates must run sequentially to avoid request bursts.
+          /* oxlint-disable no-await-in-loop */
+          while (attempts < maxAttempts && !abortController.signal.aborted) {
             const delayMs =
               attempts < delays.length
                 ? delays[attempts]
@@ -262,6 +264,7 @@ export function useDeployAction({
 
             attempts++;
           }
+          /* oxlint-enable no-await-in-loop */
         };
 
         // Run polling in background
