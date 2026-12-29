@@ -41,7 +41,7 @@ Worker even if someone attempts to call its `workers.dev` address directly.
 
 5. Prepare a temporary secrets file for the first deployment. Each inner JSON
    key must use `workspace:targetName` format. Workspace values are `ibzim`,
-   `ibsa`, or `ibng`; target names must match the Sanity plugin target `name`.
+   `ibsa`, or `ibng`; target names must match the Sanity plugin target `name` exactly, including its case.
    Create `secrets.json` in this directory (it is ignored by Git):
 
    ```json
