@@ -51,7 +51,7 @@ jobs:
         run: pnpm exec tsc --noEmit --project tsconfig.build.json
 
   lint:
-    name: Lint files changed by SPCD-2
+    name: Lint plugin and Worker source
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -70,18 +70,8 @@ jobs:
       - name: Install Worker example dependencies
         working-directory: examples/deploy-proxy-worker
         run: npm install --no-save --package-lock=false --ignore-scripts
-      - name: Lint changed source files
-        run: >-
-          pnpm exec oxlint
-          src/components/config-warning.tsx
-          src/components/deploy-page.tsx
-          src/components/deployment-status-badge.tsx
-          src/hooks/use-deploy-action.ts
-          src/index.ts
-          src/lib/cloudflare.ts
-          src/lib/config.ts
-          src/types/index.ts
-          examples/deploy-proxy-worker/src/index.ts
+      - name: Lint all source files
+        run: pnpm lint
 
   worker:
     name: Bundle Cloudflare Worker example
