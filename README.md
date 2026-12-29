@@ -55,7 +55,7 @@ backward compatibility, but browser CORS restrictions can cause requests to
 appear failed even if Cloudflare receives them. Prefer `deployProxy` for
 cross-origin Studio deployments.
 
-### 1. Basic Setup (Single Deploy Hook)
+### 1. Legacy Direct Setup (not recommended for cross-origin Studios)
 
 Add `cloudflareDeployTool` to the `plugins` array in `sanity.config.ts`:
 
@@ -79,7 +79,7 @@ export default defineConfig({
 });
 ```
 
-### 2. Multi-Target Setup (Production, Staging, Preview)
+### 2. Legacy Multi-Target Direct Setup
 
 You can configure multiple deployment targets for different environments:
 
@@ -115,6 +115,9 @@ export default defineConfig({
 ```
 
 ### 3. Optional: Live Build Status Tracking via Cloudflare API
+
+> **Security warning:** In this version, the Cloudflare API token used by browser-side live tracking is included in the Studio client bundle. Do not use a privileged or long-lived API token here. Server-side tracking is being addressed separately; the deploy proxy above protects Deploy Hook URLs only and does not proxy the Pages status API.
+
 
 By providing Cloudflare API credentials, the plugin will poll Cloudflare's API to track live build stages, status changes (building, success, failure), and link directly to preview URLs:
 
