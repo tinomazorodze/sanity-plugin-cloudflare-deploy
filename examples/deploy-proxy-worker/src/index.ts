@@ -7,7 +7,7 @@ interface Env {
   POLICY_AUD: string;
   /** Comma-separated exact Studio origins, no paths. */
   ALLOWED_ORIGINS: string;
-  /** JSON object mapping target names to Deploy Hook URLs. Store as a Worker secret. */
+  /** JSON object mapping workspace:target keys to Deploy Hook URLs. Store as a Worker secret. */
   DEPLOY_HOOKS: string;
 }
 
@@ -171,10 +171,16 @@ export default {
       );
     }
 
-    const deployHook = hooks[targetName];
+    const workspace = url.searchParams.get("workspace");
+    if (!workspace || !["ibzim", "ibsa", "ibng"].includes(workspace)) {
+      return json({ accepted: false, outcome: "rejected", error: "A valid workspace query parameter is required." }, 400, origin);
+    }
+
+    const hookKey = `${workspace}:${targetName}`;
+    const deployHook = hooks[hookKey];
     if (!deployHook || !/^https:\/\/api\.cloudflare\.com\/client\/v4\/pages\/webhooks\/deploy_hooks\/[\w-]+$/.test(deployHook)) {
       return json(
-        { accepted: false, outcome: "rejected", error: `No valid Deploy Hook is configured for target '${targetName}'.` },
+        { accepted: false, outcome: "rejected", error: `No valid Deploy Hook is configured for workspace '${workspace}' and target '${targetName}'.` },
         404,
         origin,
       );
