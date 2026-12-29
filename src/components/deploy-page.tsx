@@ -52,7 +52,12 @@ function DeployPageInner() {
     refresh,
   } = useDeploymentHistory();
 
-  const { isDeploying, deployError, triggerDeployment } = useDeployAction({
+  const {
+    isDeploying,
+    deployError,
+    historyWarning,
+    triggerDeployment,
+  } = useDeployAction({
     target: selectedTarget,
     user,
     onSuccess: () => {
@@ -147,7 +152,7 @@ function DeployPageInner() {
                   />
                 </Flex>
 
-                {/* Tracking info or error notice */}
+                {/* Trigger errors and non-fatal history warnings are distinct. */}
                 {deployError ? (
                   <Card tone="critical" padding={3} radius={2}>
                     <Stack gap={1}>
@@ -163,11 +168,23 @@ function DeployPageInner() {
                       style={{ fontSize: "1em", opacity: 0.6 }}
                     />
                     <Text size={0} muted>
-                      {selectedTarget.cloudflare
-                        ? `Live build tracking is active for project '${selectedTarget.cloudflare.projectName}'.`
-                        : "Cloudflare Deploy Hook configured. To enable live build status tracking, add Cloudflare API credentials."}
+                      {selectedTarget.deployProxyEndpoint
+                        ? "Secure deployment proxy configured. Cloudflare Access authentication is required."
+                        : selectedTarget.cloudflare
+                          ? `Live build tracking is active for project '${selectedTarget.cloudflare.projectName}'.`
+                          : "Cloudflare Deploy Hook configured. For cross-origin Studio deployments, configure the secure deploy proxy."}
                     </Text>
                   </Flex>
+                )}
+                {historyWarning && (
+                  <Card tone="caution" padding={3} radius={2}>
+                    <Stack gap={1}>
+                      <Text size={1} weight="semibold">
+                        Deployment triggered; history update needs attention
+                      </Text>
+                      <Text size={1}>{historyWarning}</Text>
+                    </Stack>
+                  </Card>
                 )}
               </Stack>
             </Card>
