@@ -3,7 +3,7 @@ import type { CloudflareDeployToolConfig } from "./types";
 import { DeployPage } from "./components/deploy-page";
 import { deploymentSchema } from "./schemas/deployment";
 import { DEFAULT_TOOL_NAME, DEFAULT_TOOL_TITLE } from "./lib/constants";
-import InboxIcon from "@sanity/icons/Inbox";
+import { InboxIcon } from "@sanity/icons/Inbox";
 
 export const cloudflareDeployTool =
   definePlugin<CloudflareDeployToolConfig | void>((config) => {

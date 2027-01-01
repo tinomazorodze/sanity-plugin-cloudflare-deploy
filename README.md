@@ -10,7 +10,52 @@ npm install sanity-plugin-cloudflare-deploy
 
 ## Usage
 
-### 1. Basic Setup (Single Deploy Hook)
+### Recommended: Secure Deploy Hook Triggering
+
+Cloudflare Pages Deploy Hooks do not expose the CORS response headers required by
+a cross-origin browser request from Sanity Studio. For Studio deployments, use
+the included Access-protected Cloudflare Worker proxy instead of calling a
+Deploy Hook URL directly from the browser.
+
+The proxy keeps Deploy Hook URLs in Cloudflare Worker secrets, validates the
+Cloudflare Access JWT, triggers Pages server-to-server, and returns a
+CORS-enabled response to the Studio.
+
+See [the deploy proxy Worker example](examples/deploy-proxy-worker/README.md)
+for the complete setup, including Access policies, secrets and deployment.
+
+Configure the plugin with the proxy endpoint and target names:
+
+```ts
+cloudflareDeployTool({
+  deployProxy: {
+    endpoint: "https://deploy-proxy.example.com/deploy?workspace=ibzim",
+  },
+  targets: [
+    {
+      name: "Production",
+      label: "Production",
+      environment: "production",
+    },
+    {
+      name: "Staging",
+      label: "Staging",
+      environment: "staging",
+    },
+  ],
+});
+```
+
+The target `name` must exactly match the case-sensitive key in the Worker secret named
+`DEPLOY_HOOKS`. Use a distinct `workspace` query value in each Studio workspace endpoint. Visit the Worker `/health` URL and complete Cloudflare Access
+sign-in before triggering a deployment from Studio.
+
+The previous direct `deployHook` configuration remains available for
+backward compatibility, but browser CORS restrictions can cause requests to
+appear failed even if Cloudflare receives them. Prefer `deployProxy` for
+cross-origin Studio deployments.
+
+### 1. Legacy Direct Setup (not recommended for cross-origin Studios)
 
 Add `cloudflareDeployTool` to the `plugins` array in `sanity.config.ts`:
 
@@ -34,7 +79,7 @@ export default defineConfig({
 });
 ```
 
-### 2. Multi-Target Setup (Production, Staging, Preview)
+### 2. Legacy Multi-Target Direct Setup
 
 You can configure multiple deployment targets for different environments:
 
@@ -71,6 +116,9 @@ export default defineConfig({
 
 ### 3. Optional: Live Build Status Tracking via Cloudflare API
 
+> **Security warning:** In this version, the Cloudflare API token used by browser-side live tracking is included in the Studio client bundle. Do not use a privileged or long-lived API token here. Server-side tracking is being addressed separately; the deploy proxy above protects Deploy Hook URLs only and does not proxy the Pages status API.
+
+
 By providing Cloudflare API credentials, the plugin will poll Cloudflare's API to track live build stages, status changes (building, success, failure), and link directly to preview URLs:
 
 ```ts
@@ -98,8 +146,9 @@ export default defineConfig({
 
 | Option          | Type                       | Default               | Description                                                          |
 | --------------- | -------------------------- | --------------------- | -------------------------------------------------------------------- |
-| `deployHook`    | `string`                   | `undefined`           | Cloudflare Pages deploy hook URL for single-target setup.            |
+| `deployHook`    | `string`                   | `undefined`           | Legacy direct hook URL. Prefer `deployProxy` for Studio deployments. |
 | `targetName`    | `string`                   | `"Production"`        | Label for the default deployment target.                             |
+| `deployProxy`   | `{ endpoint: string }`     | `undefined`           | Secure Worker proxy endpoint; target hook URLs stay server-side.      |
 | `targets`       | `CloudflareDeployTarget[]` | `[]`                  | List of deployment targets for multi-target environments.            |
 | `defaultTarget` | `string`                   | `undefined`           | The name of the target selected by default.                          |
 | `title`         | `string`                   | `"Cloudflare Deploy"` | Custom title displayed in the Studio tool navigation.                |

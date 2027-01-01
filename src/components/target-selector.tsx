@@ -1,4 +1,4 @@
-import { Card, Flex, Stack, Text, Select, Badge } from "@sanity/ui";
+import { Card, Flex, Stack, Text, Select } from "@sanity/ui";
 import type { NormalizedDeployTarget } from "../types";
 
 interface TargetSelectorProps {

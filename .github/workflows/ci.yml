@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "fix/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Sanity plugin
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build package
+        run: pnpm build
+
+  typecheck:
+    name: TypeScript validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check TypeScript
+        run: pnpm exec tsc --noEmit --project tsconfig.build.json
+
+  lint:
+    name: Lint plugin and Worker source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - name: Install plugin dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Worker example dependencies
+        working-directory: examples/deploy-proxy-worker
+        run: npm install --no-save --package-lock=false --ignore-scripts
+      - name: Lint all source files
+        run: pnpm lint
+
+  worker:
+    name: Bundle Cloudflare Worker example
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - name: Install Worker dependencies
+        working-directory: examples/deploy-proxy-worker
+        run: npm install --no-save --package-lock=false --ignore-scripts
+      - name: Validate Worker bundle
+        working-directory: examples/deploy-proxy-worker
+        env:
+          DEPLOY_HOOKS: "{}"
+        run: npm exec -- wrangler deploy --dry-run --outdir=/tmp/deploy-proxy-worker-dist

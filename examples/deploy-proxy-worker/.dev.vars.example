@@ -1,0 +1,3 @@
+# Local development only. Never commit real hook URLs or Access secrets.
+# Store this value as a Cloudflare Worker secret in production.
+DEPLOY_HOOKS={"ibzim:Production":"https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/REPLACE_WITH_ROTATED_HOOK_ID","ibzim:Staging":"https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/REPLACE_WITH_STAGING_HOOK_ID"}

@@ -3,7 +3,44 @@ import type {
   CloudflarePagesDeployment,
   DeploymentRecord,
   DeploymentStatus,
+  NormalizedDeployTarget,
 } from "../types";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function getCloudflareErrorMessage(value: unknown): string | undefined {
+  if (!isRecord(value)) return undefined;
+  const errors = value.errors;
+  if (Array.isArray(errors)) {
+    const firstError: unknown = errors[0];
+    if (isRecord(firstError) && typeof firstError.message === "string") {
+      return firstError.message;
+    }
+  }
+  return undefined;
+}
+
+function isCloudflarePagesDeployment(
+  value: unknown,
+): value is CloudflarePagesDeployment {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.created_on === "string"
+  );
+}
+
+export class DeploymentTriggerError extends Error {
+  readonly deploymentStatus: "failure" | "unknown";
+
+  constructor(message: string, deploymentStatus: "failure" | "unknown") {
+    super(message);
+    this.name = "DeploymentTriggerError";
+    this.deploymentStatus = deploymentStatus;
+  }
+}
 
 /**
  * Triggers a Cloudflare Pages Deploy Hook via POST request.
@@ -22,28 +59,30 @@ export async function triggerDeployHook(deployHook: string): Promise<void> {
         Accept: "application/json",
       },
     });
-  } catch (err: any) {
-    throw new Error(
-      `Network error while contacting Cloudflare: ${err?.message || "Check your internet connection"}`,
+  } catch {
+    throw new DeploymentTriggerError(
+      "The direct Cloudflare Deploy Hook response could not be read by the Studio browser. Cloudflare Pages Deploy Hooks do not provide the CORS headers required for this cross-origin request. Configure the secure deployProxy Worker instead. The request outcome is unknown; check Cloudflare before retrying.",
+      "unknown",
     );
   }
 
   if (!response.ok) {
     let errorDetail = "";
     try {
-      const data = await response.json();
-      if (Array.isArray(data?.errors) && data.errors.length > 0) {
-        errorDetail = data.errors.map((e: any) => e.message).join(", ");
-      } else if (data?.message) {
-        errorDetail = data.message;
-      }
+      const data: unknown = await response.json();
+      errorDetail =
+        getCloudflareErrorMessage(data) ||
+        (isRecord(data) && typeof data.message === "string"
+          ? data.message
+          : "");
     } catch {
       // Body may not be JSON
     }
 
     const suffix = errorDetail ? `: ${errorDetail}` : "";
-    throw new Error(
+    throw new DeploymentTriggerError(
       `Cloudflare rejected the deployment request (HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""})${suffix}`,
+      "failure",
     );
   }
 }
@@ -52,6 +91,87 @@ export async function triggerDeployHook(deployHook: string): Promise<void> {
  * Alias for triggerDeployHook for backwards compatibility.
  */
 export const triggerCloudflareDeploy = triggerDeployHook;
+
+
+/**
+ * Triggers a configured target through the secure proxy when available.
+ * The direct Deploy Hook path is retained for backward compatibility only;
+ * cross-origin browser requests to Cloudflare may be blocked by CORS.
+ */
+export async function triggerDeployTarget(
+  target: NormalizedDeployTarget,
+): Promise<void> {
+  if (target.deployProxyEndpoint) {
+    let response: Response;
+
+    try {
+      // Use a CORS-safelisted Content-Type and no custom headers. Cloudflare
+      // Access authenticates the browser session using its application cookie;
+      // the Worker validates the Access JWT before touching the Deploy Hook.
+      response = await fetch(target.deployProxyEndpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "text/plain;charset=UTF-8",
+        },
+        body: target.name,
+      });
+    } catch {
+      throw new DeploymentTriggerError(
+        "Could not read a response from the secure deployment proxy. Open its /health URL in a new tab, complete Cloudflare Access sign-in, and retry only after checking Cloudflare; the trigger outcome is unknown.",
+        "unknown",
+      );
+    }
+
+    let result: {
+      accepted?: boolean;
+      outcome?: "rejected" | "unknown";
+      error?: string;
+    } | null = null;
+    try {
+      const payload: unknown = await response.json();
+      if (isRecord(payload)) {
+        result = {
+          accepted:
+            typeof payload.accepted === "boolean"
+              ? payload.accepted
+              : undefined,
+          outcome:
+            payload.outcome === "rejected" || payload.outcome === "unknown"
+              ? payload.outcome
+              : undefined,
+          error:
+            typeof payload.error === "string" ? payload.error : undefined,
+        };
+      }
+    } catch {
+      // A non-JSON response is not proof that a deployment was accepted.
+    }
+
+    if (!response.ok || result?.accepted !== true) {
+      const detail =
+        result?.error ||
+        `The deployment proxy returned HTTP ${response.status} without confirming acceptance.`;
+      throw new DeploymentTriggerError(
+        detail,
+        result?.outcome === "unknown" ||
+          (!result?.outcome && response.status >= 500)
+          ? "unknown"
+          : "failure",
+      );
+    }
+
+    return;
+  }
+
+  if (!target.deployHook) {
+    throw new Error(
+      "No deployment endpoint is configured. Set deployProxy.endpoint or a legacy deployHook.",
+    );
+  }
+
+  await triggerDeployHook(target.deployHook);
+}
 
 /**
  * Cloudflare Pages API endpoint base URL.
@@ -111,10 +231,11 @@ export async function listCloudflareDeployments(
         "Content-Type": "application/json",
       },
     });
-  } catch (err: any) {
-    throw new Error(
-      `Cloudflare API connection failed: ${err?.message || "Network error"}`,
-    );
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "Network error";
+    throw new Error(`Cloudflare API connection failed: ${detail}`, {
+      cause: err,
+    });
   }
 
   if (!response.ok) {
@@ -130,19 +251,20 @@ export async function listCloudflareDeployments(
     throw new Error(message);
   }
 
-  const data = (await response.json()) as {
-    success: boolean;
-    result?: CloudflarePagesDeployment[];
-    errors?: Array<{ message: string }>;
-  };
+  const data: unknown = await response.json();
+  if (!isRecord(data) || typeof data.success !== "boolean") {
+    throw new Error("Cloudflare returned an invalid deployments response.");
+  }
   if (!data.success) {
     const msg =
-      data.errors?.[0]?.message ||
+      getCloudflareErrorMessage(data) ||
       "Failed to retrieve deployments from Cloudflare";
     throw new Error(`Cloudflare API error: ${msg}`);
   }
 
-  return data.result || [];
+  return Array.isArray(data.result)
+    ? data.result.filter(isCloudflarePagesDeployment)
+    : [];
 }
 
 /**
@@ -164,10 +286,11 @@ export async function getCloudflareDeployment(
         "Content-Type": "application/json",
       },
     });
-  } catch (err: any) {
-    throw new Error(
-      `Cloudflare API connection failed: ${err?.message || "Network error"}`,
-    );
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "Network error";
+    throw new Error(`Cloudflare API connection failed: ${detail}`, {
+      cause: err,
+    });
   }
 
   if (!response.ok) {
@@ -176,14 +299,14 @@ export async function getCloudflareDeployment(
     );
   }
 
-  const data = (await response.json()) as {
-    success: boolean;
-    result?: CloudflarePagesDeployment;
-    errors?: Array<{ message: string }>;
-  };
-  if (!data.success || !data.result) {
+  const data: unknown = await response.json();
+  if (
+    !isRecord(data) ||
+    data.success !== true ||
+    !isCloudflarePagesDeployment(data.result)
+  ) {
     throw new Error(
-      data.errors?.[0]?.message || "Deployment not found on Cloudflare",
+      getCloudflareErrorMessage(data) || "Deployment not found on Cloudflare",
     );
   }
 

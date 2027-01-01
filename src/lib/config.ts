@@ -1,9 +1,19 @@
 import type {
+  CloudflareApiConfig,
   CloudflareDeployToolConfig,
-  CloudflareDeployTarget,
   NormalizedDeployTarget,
 } from "../types";
 import { DEFAULT_TOOL_NAME, DEFAULT_TOOL_TITLE } from "./constants";
+
+function isHttpsUrl(value: unknown): value is string {
+  if (typeof value !== "string" || value.trim().length === 0) return false;
+
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 
 export function normalizeConfig(config?: CloudflareDeployToolConfig): {
   targets: NormalizedDeployTarget[];
@@ -14,28 +24,34 @@ export function normalizeConfig(config?: CloudflareDeployToolConfig): {
 } {
   const rootConfig = config || {};
   const targets: NormalizedDeployTarget[] = [];
+  const deployProxyEndpoint = rootConfig.deployProxy?.endpoint;
 
   if (Array.isArray(rootConfig.targets) && rootConfig.targets.length > 0) {
-    for (const t of rootConfig.targets) {
-      if (t && t.deployHook) {
+    for (const target of rootConfig.targets) {
+      if (target && (target.deployHook || deployProxyEndpoint)) {
         targets.push({
-          name: t.name || "production",
-          label: t.label || t.name || "Production",
-          deployHook: t.deployHook,
-          environment: t.environment || t.name || "production",
-          cloudflare: t.cloudflare || rootConfig.cloudflare,
+          name: target.name || "production",
+          label: target.label || target.name || "Production",
+          deployHook: target.deployHook,
+          deployProxyEndpoint,
+          environment: target.environment || target.name || "production",
+          cloudflare: target.cloudflare || rootConfig.cloudflare,
         });
       }
     }
   }
 
-  // If no targets array was provided or it was empty, check root deployHook
-  if (targets.length === 0 && rootConfig.deployHook) {
+  // Single-target setup. The proxy can replace a direct hook entirely.
+  if (
+    targets.length === 0 &&
+    (rootConfig.deployHook || deployProxyEndpoint)
+  ) {
     const targetName = rootConfig.targetName || "Production";
     targets.push({
-      name: targetName.toLowerCase().replace(/\s+/g, "-"),
+      name: targetName,
       label: targetName,
       deployHook: rootConfig.deployHook,
+      deployProxyEndpoint,
       environment: "production",
       cloudflare: rootConfig.cloudflare,
     });
@@ -43,7 +59,7 @@ export function normalizeConfig(config?: CloudflareDeployToolConfig): {
 
   const defaultTargetName =
     rootConfig.defaultTarget &&
-    targets.some((t) => t.name === rootConfig.defaultTarget)
+    targets.some((target) => target.name === rootConfig.defaultTarget)
       ? rootConfig.defaultTarget
       : targets[0]?.name || "production";
 
@@ -66,28 +82,34 @@ export function validateConfig(config?: CloudflareDeployToolConfig): string[] {
 
   const hasDeployHook = Boolean(config.deployHook);
   const hasTargets = Array.isArray(config.targets) && config.targets.length > 0;
+  const hasValidProxy = isHttpsUrl(config.deployProxy?.endpoint);
 
-  if (!hasDeployHook && !hasTargets) {
+  if (config.deployProxy && !hasValidProxy) {
+    errors.push("'deployProxy.endpoint' must be a valid HTTPS URL.");
+  }
+
+  if (!hasDeployHook && !hasTargets && !hasValidProxy) {
     errors.push(
-      "Missing deployment target. Provide either 'deployHook' or an array of 'targets'.",
+      "Missing deployment target. Provide 'deployProxy.endpoint', 'deployHook', or an array of 'targets'.",
     );
   }
 
   if (hasTargets) {
-    config.targets?.forEach((t, i) => {
-      if (!t.name) {
-        errors.push(`Target at index ${i} is missing required 'name'.`);
+    config.targets?.forEach((target, index) => {
+      if (!target.name) {
+        errors.push(`Target at index ${index} is missing required 'name'.`);
       }
-      if (!t.deployHook) {
+
+      if (!target.deployHook && !hasValidProxy) {
         errors.push(
-          `Target '${t.name || i}' is missing required 'deployHook' URL.`,
+          `Target '${target.name || index}' needs a 'deployHook' URL or a root-level 'deployProxy.endpoint'.`,
         );
       }
     });
 
     if (
       config.defaultTarget &&
-      !config.targets?.some((t) => t.name === config.defaultTarget)
+      !config.targets?.some((target) => target.name === config.defaultTarget)
     ) {
       errors.push(
         `defaultTarget '${config.defaultTarget}' was not found in targets list.`,
@@ -95,7 +117,7 @@ export function validateConfig(config?: CloudflareDeployToolConfig): string[] {
     }
   }
 
-  const checkCloudflareConfig = (cf?: any, context = "root") => {
+  const checkCloudflareConfig = (cf?: CloudflareApiConfig, context = "root") => {
     if (!cf) return;
     if (!cf.accountId || typeof cf.accountId !== "string") {
       errors.push(
@@ -115,9 +137,9 @@ export function validateConfig(config?: CloudflareDeployToolConfig): string[] {
   };
 
   checkCloudflareConfig(config.cloudflare, "plugin config");
-  config.targets?.forEach((t) => {
-    if (t.cloudflare) {
-      checkCloudflareConfig(t.cloudflare, `target '${t.name}'`);
+  config.targets?.forEach((target) => {
+    if (target.cloudflare) {
+      checkCloudflareConfig(target.cloudflare, `target '${target.name}'`);
     }
   });
 

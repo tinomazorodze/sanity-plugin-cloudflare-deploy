@@ -1,4 +1,4 @@
-import InboxIcon from "@sanity/icons/Inbox";
+import { InboxIcon } from "@sanity/icons/Inbox";
 import { Button, Spinner, Flex, Text } from "@sanity/ui";
 
 interface DeployButtonProps {

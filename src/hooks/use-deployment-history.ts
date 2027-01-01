@@ -33,32 +33,18 @@ export function useDeploymentHistory(
   useEffect(() => {
     let isMounted = true;
 
-    void fetchHistory();
+    void Promise.resolve().then(() => {
+      if (isMounted) return fetchHistory();
+      return undefined;
+    });
 
     // Setup real-time listener for deployment document changes
     const subscription = client
       .listen<DeploymentRecord>(DEPLOYMENT_QUERY, {}, { visibility: "query" })
       .subscribe({
-        next: (update) => {
+        next: () => {
           if (!isMounted) return;
-          if (update.result) {
-            setDeployments((prev) => {
-              const updatedDoc = update.result!;
-              const exists = prev.some((d) => d._id === updatedDoc._id);
-              if (exists) {
-                return prev.map((d) =>
-                  d._id === updatedDoc._id ? updatedDoc : d,
-                );
-              }
-              return [updatedDoc, ...prev];
-            });
-          } else if (update.documentId && update.transition === "disappear") {
-            setDeployments((prev) =>
-              prev.filter((d) => d._id !== update.documentId),
-            );
-          } else {
-            void fetchHistory();
-          }
+          void fetchHistory();
         },
         error: (err) => {
           console.error("Cloudflare Deploy listener error:", err);
